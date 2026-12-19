@@ -1,7 +1,12 @@
+import 'punch_in_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../repositories/class_repository.dart';
+import '../repositories/location_repository.dart';
+import '../repositories/session_repository.dart';
 import '../viewmodels/class_viewmodel.dart';
+import '../viewmodels/punch_in_viewmodel.dart';
+import '../viewmodels/session_viewmodel.dart';
 
 class TeacherHome extends StatelessWidget {
   const TeacherHome({super.key});
@@ -27,6 +32,36 @@ class TeacherHome extends StatelessWidget {
     );
     if (name == null || name.isEmpty || !context.mounted) return;
     await context.read<ClassViewModel>().createClass(name);
+  }
+
+  Future<void> _startSession(BuildContext context, String classId) async {
+    final c = TextEditingController(text: '25');
+    final radius = await showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Start 2-minute session'),
+        content: TextField(
+          controller: c,
+          keyboardType: TextInputType.number,
+          decoration:
+          const InputDecoration(labelText: 'Allowed radius (meters)'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+              onPressed: () =>
+                  Navigator.pop(ctx, double.tryParse(c.text) ?? 25),
+              child: const Text('Start')),
+        ],
+      ),
+    );
+    if (radius == null || !context.mounted) return;
+    final vm = context.read<TeacherSessionViewModel>();
+    await vm.start(classId, radius);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(vm.error ?? vm.message ?? '')));
   }
 
   @override
@@ -63,6 +98,8 @@ class TeacherHome extends StatelessWidget {
                       .map((c) => ListTile(
                     title: Text(c.name),
                     subtitle: Text('Join code: ${c.joinCode}'),
+                    trailing: const Icon(Icons.play_arrow),
+                    onTap: () => _startSession(context, c.id),
                   ))
                       .toList(),
                 );
@@ -123,7 +160,21 @@ class _StudentHomeState extends State<StudentHome> {
                   final items = snap.data ?? [];
                   return ListView(
                     children: items
-                        .map((c) => ListTile(title: Text(c.name)))
+                        .map((c) => ListTile(
+                      title: Text(c.name),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ChangeNotifierProvider(
+                            create: (ctx) => PunchInViewModel(
+                                ctx.read<SessionRepository>(),
+                                ctx.read<LocationRepository>()),
+                            child: PunchInScreen(classId: c.id, className: c.name),
+                          ),
+                        ),
+                      ),
+                    ))
                         .toList(),
                   );
                 },
