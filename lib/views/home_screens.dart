@@ -7,6 +7,8 @@ import '../repositories/session_repository.dart';
 import '../viewmodels/class_viewmodel.dart';
 import '../viewmodels/punch_in_viewmodel.dart';
 import '../viewmodels/session_viewmodel.dart';
+import '../viewmodels/dashboard_viewmodel.dart';
+import 'teacher_dashboard.dart';
 
 class TeacherHome extends StatelessWidget {
   const TeacherHome({super.key});
@@ -36,29 +38,46 @@ class TeacherHome extends StatelessWidget {
 
   Future<void> _startSession(BuildContext context, String classId) async {
     final c = TextEditingController(text: '25');
-    final radius = await showDialog<double>(
+    int mode = 1;
+    final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Start 2-minute session'),
-        content: TextField(
-          controller: c,
-          keyboardType: TextInputType.number,
-          decoration:
-          const InputDecoration(labelText: 'Allowed radius (meters)'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Start 2-minute session'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: c,
+                keyboardType: TextInputType.number,
+                decoration:
+                const InputDecoration(labelText: 'Allowed radius (meters)'),
+              ),
+              DropdownButton<int>(
+                value: mode,
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('Mode 1: Punch-In')),
+                  DropdownMenuItem(value: 2, child: Text('Mode 2: Quiz')),
+                ],
+                onChanged: (v) => setS(() => mode = v!),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel')),
+            ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Start')),
+          ],
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-              onPressed: () =>
-                  Navigator.pop(ctx, double.tryParse(c.text) ?? 25),
-              child: const Text('Start')),
-        ],
       ),
     );
-    if (radius == null || !context.mounted) return;
+    if (ok != true || !context.mounted) return;
+    final radius = double.tryParse(c.text) ?? 25;
     final vm = context.read<TeacherSessionViewModel>();
-    await vm.start(classId, radius);
+    await vm.start(classId, radius, mode);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(vm.error ?? vm.message ?? '')));
@@ -98,8 +117,28 @@ class TeacherHome extends StatelessWidget {
                       .map((c) => ListTile(
                     title: Text(c.name),
                     subtitle: Text('Join code: ${c.joinCode}'),
-                    trailing: const Icon(Icons.play_arrow),
-                    onTap: () => _startSession(context, c.id),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.list_alt),
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ChangeNotifierProvider(
+                                create: (ctx) =>
+                                    DashboardViewModel(ctx.read<SessionRepository>()),
+                                child: TeacherDashboard(classId: c.id, className: c.name),
+                              ),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.play_arrow),
+                          onPressed: () => _startSession(context, c.id),
+                        ),
+                      ],
+                    ),
                   ))
                       .toList(),
                 );

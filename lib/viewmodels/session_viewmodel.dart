@@ -11,14 +11,14 @@ class TeacherSessionViewModel extends ChangeNotifier {
   String? message;
   String? error;
 
-  Future<void> start(String classId, double radius) async {
+  Future<void> start(String classId, double radius, int mode) async {
     isLoading = true;
     message = null;
     error = null;
     notifyListeners();
     try {
       final p = await _location.currentPosition();
-      await _sessions.startSession(classId, 1, radius, p.lat, p.lng);
+      await _sessions.startSession(classId, mode, radius, p.lat, p.lng);
       message = 'Session started. It lasts 2 minutes.';
     } on LocationException catch (e) {
       error = e.message;

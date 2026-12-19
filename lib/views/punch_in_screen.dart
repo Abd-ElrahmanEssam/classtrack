@@ -2,9 +2,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../repositories/session_repository.dart';
+import '../repositories/location_repository.dart';
 import '../utils/geo_rules.dart';
 import '../viewmodels/punch_in_viewmodel.dart';
+import '../viewmodels/quiz_viewmodel.dart';
 import 'countdown_ring.dart';
+import 'quiz_screen.dart';
 
 class PunchInScreen extends StatefulWidget {
   final String classId;
@@ -103,7 +106,20 @@ class _PunchInScreenState extends State<PunchInScreen> {
                           fontWeight: FontWeight.bold,
                           color: _color(vm.result))),
                 if (s != null && active && s.mode == 2)
-                  const Text('Quiz session: quiz screen comes in a later step'),
+                  ElevatedButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ChangeNotifierProvider(
+                          create: (ctx) => QuizViewModel(ctx.read<SessionRepository>(),
+                              ctx.read<LocationRepository>())
+                            ..load(s.id),
+                          child: QuizScreen(session: s),
+                        ),
+                      ),
+                    ),
+                    child: const Text('START QUIZ'),
+                  ),
                 const Spacer(),
                 vm.isLoading
                     ? const CircularProgressIndicator()

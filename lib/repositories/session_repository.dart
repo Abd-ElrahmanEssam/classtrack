@@ -33,6 +33,21 @@ class AttendanceSession {
   }
 }
 
+class QuizQuestion {
+  final String text;
+  final List<String> options;
+  final int correct;
+  QuizQuestion(this.text, this.options, this.correct);
+}
+
+class AttendanceEntry {
+  final String name, code, status;
+  final double distance;
+  final int? quizScore;
+  AttendanceEntry(
+      this.name, this.code, this.status, this.distance, this.quizScore);
+}
+
 enum PunchResult { accepted, outside, expired, alreadyRecorded }
 
 abstract class SessionRepository {
@@ -41,7 +56,24 @@ abstract class SessionRepository {
   Stream<AttendanceSession?> latestSession(String classId);
   Future<PunchResult> punchIn(
       AttendanceSession s, double lat, double lng, double distance);
+  Future<List<QuizQuestion>> questions(String sessionId);
+  Future<PunchResult> submitQuiz(AttendanceSession s, int score, double lat,
+      double lng, double distance);
+  Stream<List<AttendanceEntry>> records(String sessionId);
 }
+
+final List<QuizQuestion> _defaultQuiz = [
+  QuizQuestion('Which widget animates colour changes automatically?',
+      ['AnimatedContainer', 'Text', 'Scaffold', 'Column'], 0),
+  QuizQuestion('Which pattern separates UI from logic?',
+      ['SQL', 'MVVM', 'HTTP', 'JSON'], 1),
+  QuizQuestion('Which Firebase service stores documents?',
+      ['Crashlytics', 'Cloud Messaging', 'Cloud Firestore', 'Analytics'], 2),
+  QuizQuestion('Which protocol should the app use for network calls?',
+      ['HTTP', 'FTP', 'Telnet', 'HTTPS'], 3),
+  QuizQuestion('What must an AnimationController receive?',
+      ['vsync', 'a database', 'a token', 'a file'], 0),
+];
 
 class FirebaseSessionRepository implements SessionRepository {
   final _db = FirebaseFirestore.instance;
@@ -51,7 +83,9 @@ class FirebaseSessionRepository implements SessionRepository {
   Future<void> startSession(
       String classId, int mode, double radius, double lat, double lng) async {
     final start = DateTime.now();
-    await _db.collection('attendance_sessions').add({
+    final ref = _db.collection('attendance_sessions').doc();
+    final batch = _db.batch();
+    batch.set(ref, {
       'classId': classId,
       'teacherId': _uid,
       'mode': mode,
@@ -61,6 +95,19 @@ class FirebaseSessionRepository implements SessionRepository {
       'startTime': Timestamp.fromDate(start),
       'expiryTime': Timestamp.fromDate(start.add(const Duration(minutes: 2))),
     });
+    if (mode == 2) {
+      for (var i = 0; i < _defaultQuiz.length; i++) {
+        final q = _defaultQuiz[i];
+        batch.set(_db.collection('questions').doc(), {
+          'sessionId': ref.id,
+          'index': i,
+          'text': q.text,
+          'options': q.options,
+          'correct': q.correct,
+        });
+      }
+    }
+    await batch.commit();
   }
 
   @override
@@ -75,26 +122,67 @@ class FirebaseSessionRepository implements SessionRepository {
     return list.first;
   });
 
-  @override
-  Future<PunchResult> punchIn(
-      AttendanceSession s, double lat, double lng, double distance) async {
+  Future<PunchResult> _save(AttendanceSession s, double lat, double lng,
+      double distance, int? score) async {
     if (!isSessionActive(DateTime.now(), s.expiryTime)) {
       return PunchResult.expired;
     }
     if (!isWithinRadius(distance, s.radius)) return PunchResult.outside;
     final ref = _db.collection('attendance_records').doc('${s.id}_$_uid');
     if ((await ref.get()).exists) return PunchResult.alreadyRecorded;
+    final profile = (await _db.collection('users').doc(_uid).get()).data() ?? {};
     await ref.set({
       'sessionId': s.id,
       'classId': s.classId,
       'studentId': _uid,
+      'studentName': profile['name'] ?? '',
+      'studentCode': profile['studentId'] ?? '',
       'time': Timestamp.now(),
       'lat': lat,
       'lng': lng,
       'distance': distance,
       'status': 'present',
-      'quizScore': null,
+      'quizScore': score,
     });
     return PunchResult.accepted;
   }
+
+  @override
+  Future<PunchResult> punchIn(
+      AttendanceSession s, double lat, double lng, double distance) =>
+      _save(s, lat, lng, distance, null);
+
+  @override
+  Future<PunchResult> submitQuiz(AttendanceSession s, int score, double lat,
+      double lng, double distance) =>
+      _save(s, lat, lng, distance, score);
+
+  @override
+  Future<List<QuizQuestion>> questions(String sessionId) async {
+    final snap = await _db
+        .collection('questions')
+        .where('sessionId', isEqualTo: sessionId)
+        .get();
+    final docs = snap.docs.toList()
+      ..sort((a, b) => (a['index'] as int).compareTo(b['index'] as int));
+    return docs
+        .map((d) => QuizQuestion(
+        d['text'], List<String>.from(d['options']), d['correct'] as int))
+        .toList();
+  }
+
+  @override
+  Stream<List<AttendanceEntry>> records(String sessionId) => _db
+      .collection('attendance_records')
+      .where('sessionId', isEqualTo: sessionId)
+      .snapshots()
+      .map((snap) => snap.docs
+      .map((d) => AttendanceEntry(
+    d['studentName'] ?? '',
+    d['studentCode'] ?? '',
+    d['status'] ?? '',
+    (d['distance'] as num).toDouble(),
+    d['quizScore'] as int?,
+  ))
+      .toList());
 }
