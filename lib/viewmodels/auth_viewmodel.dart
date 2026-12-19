@@ -29,4 +29,22 @@ class AuthViewModel extends ChangeNotifier {
     isLoading = false;
     notifyListeners();
   }
+
+  Map<String, String>? profile;
+
+  Future<void> loadProfile() async {
+    try {
+      profile = await _repo.profile();
+    } catch (_) {
+      profile = null;
+    }
+    notifyListeners();
+  }
+
+  Future<void> signOut() async {
+    await _repo.signOut();
+    role = null;
+    profile = null;
+    notifyListeners();
+  }
 }
