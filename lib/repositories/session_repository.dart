@@ -131,7 +131,7 @@ class FirebaseSessionRepository implements SessionRepository {
     }
     if (!isWithinRadius(distance, s.radius)) return PunchResult.outside;
     final ref = _db.collection('attendance_records').doc('${s.id}_$_uid');
-    if ((await ref.get()).exists) return PunchResult.alreadyRecorded;
+    if (!canRecord((await ref.get()).exists)) return PunchResult.alreadyRecorded;
     final profile = (await _db.collection('users').doc(_uid).get()).data() ?? {};
     await ref.set({
       'sessionId': s.id,
