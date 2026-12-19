@@ -3,13 +3,14 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../utils/geo_rules.dart';
 
 class AttendanceSession {
-  final String id, classId;
+  final String id, classId, teacherId;
   final int mode;
   final double radius, lat, lng;
   final DateTime startTime, expiryTime;
   AttendanceSession({
     required this.id,
     required this.classId,
+    required this.teacherId,
     required this.mode,
     required this.radius,
     required this.lat,
@@ -23,6 +24,7 @@ class AttendanceSession {
     return AttendanceSession(
       id: d.id,
       classId: m['classId'],
+      teacherId: m['teacherId'],
       mode: m['mode'],
       radius: (m['radius'] as num).toDouble(),
       lat: (m['lat'] as num).toDouble(),
@@ -134,6 +136,7 @@ class FirebaseSessionRepository implements SessionRepository {
     await ref.set({
       'sessionId': s.id,
       'classId': s.classId,
+      'teacherId': s.teacherId,
       'studentId': _uid,
       'studentName': profile['name'] ?? '',
       'studentCode': profile['studentId'] ?? '',
@@ -175,6 +178,7 @@ class FirebaseSessionRepository implements SessionRepository {
   Stream<List<AttendanceEntry>> records(String sessionId) => _db
       .collection('attendance_records')
       .where('sessionId', isEqualTo: sessionId)
+      .where('teacherId', isEqualTo: _uid)
       .snapshots()
       .map((snap) => snap.docs
       .map((d) => AttendanceEntry(
